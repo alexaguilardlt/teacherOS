@@ -24,6 +24,7 @@ const {
   festivosDelCurso,
   sesionesDelCurso,
   gruposDelCurso,
+  estadoReparto,
   recargarReparto
 } = useDashboardReparto()
 
@@ -403,6 +404,22 @@ async function onConfirmarRedistribucion() {
             </div>
           </template>
 
+          <p
+            v-if="estadoReparto === 'cargando'"
+            class="mb-4 text-sm text-muted"
+          >
+            Cargando el reparto…
+          </p>
+          <UAlert
+            v-else-if="estadoReparto === 'error'"
+            color="error"
+            variant="subtle"
+            icon="i-lucide-circle-alert"
+            title="No se ha podido cargar el reparto"
+            description="Recarga la página. Tus sesiones no se han perdido."
+            class="mb-4"
+          />
+
           <div
             v-if="asignaturasPendientesDeReparto.length"
             class="mb-4 border-b border-default pb-4"
@@ -694,7 +711,7 @@ async function onConfirmarRedistribucion() {
             </div>
           </div>
           <p
-            v-else-if="!asignaturasPendientesDeReparto.length"
+            v-else-if="estadoReparto === 'listo' && !asignaturasPendientesDeReparto.length"
             class="text-sm text-muted"
           >
             Todavía no hay ninguna asignatura con horario asignado. Entra en un grupo y añade franjas horarias para poder generar su reparto.

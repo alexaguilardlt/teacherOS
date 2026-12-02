@@ -135,65 +135,6 @@ export function useDashboardReparto() {
     return data ?? []
   })
 
-  const sesionesAsyncData = useAsyncData('dashboard-sesiones', async () => {
-    const { data, error } = await supabase
-      .from('sesiones')
-      .select('id, fecha, estado, notas, franja_horaria_id')
-      .order('fecha', { ascending: true })
-    avisarSiError('sesiones', error)
-    return data ?? []
-  })
-  const { data: sesiones } = sesionesAsyncData
-
-  // Estas tres dependen unas de otras (sesiones -> sesion_subtemas -> subtemas ->
-  // temas). En vez de usar `watch` para re-disparar el fetch cuando la anterior
-  // resuelve, cada una espera explícitamente a que la anterior termine antes de
-  // leer su `.value`: es más predecible que depender del reactivity timing.
-  // Ese `await` solo cubre la primera carga: para volver a pedirlas después
-  // hay que usar recargarReparto(), no refreshNuxtData().
-  const sesionSubtemasAsyncData = useAsyncData('dashboard-sesion-subtemas', async () => {
-    await sesionesAsyncData
-    const sesionIds = (sesiones.value ?? []).map(s => s.id)
-    if (!sesionIds.length) return []
-    const { data, error } = await supabase
-      .from('sesion_subtemas')
-      .select('sesion_id, subtema_id, fraccion')
-      .in('sesion_id', sesionIds)
-    avisarSiError('sesion_subtemas', error)
-    return data ?? []
-  })
-  const { data: sesionSubtemas } = sesionSubtemasAsyncData
-
-  const subtemasRepartoAsyncData = useAsyncData('dashboard-subtemas-reparto', async () => {
-    await sesionSubtemasAsyncData
-    const subtemaIds = [...new Set((sesionSubtemas.value ?? []).map(ss => ss.subtema_id))]
-    if (!subtemaIds.length) return []
-    const { data, error } = await supabase.from('subtemas').select('id, nombre, tema_id, tipo').in('id', subtemaIds)
-    avisarSiError('subtemas', error)
-    return data ?? []
-  })
-  const { data: subtemasReparto } = subtemasRepartoAsyncData
-
-  const temasRepartoAsyncData = useAsyncData('dashboard-temas-reparto', async () => {
-    await subtemasRepartoAsyncData
-    const temaIds = [...new Set((subtemasReparto.value ?? []).map(s => s.tema_id).filter(id => id !== null))]
-    if (!temaIds.length) return []
-    const { data, error } = await supabase.from('temas').select('id, nombre').in('id', temaIds)
-    avisarSiError('temas', error)
-    return data ?? []
-  })
-  const { data: temasReparto } = temasRepartoAsyncData
-
-  // refreshNuxtData() las vuelve a pedir todas a la vez, y cada una leería
-  // el resultado viejo de la anterior (ej. tras una redistribución, los
-  // subtemas de las sesiones nuevas no llegarían). Aquí van en orden.
-  async function recargarReparto() {
-    await sesionesAsyncData.refresh()
-    await sesionSubtemasAsyncData.refresh()
-    await subtemasRepartoAsyncData.refresh()
-    await temasRepartoAsyncData.refresh()
-  }
-
   const opcionesCurso = computed(() =>
     (cursos.value ?? []).map(c => ({ label: c.nombre, value: c.id }))
   )
@@ -229,6 +170,102 @@ export function useDashboardReparto() {
     const vigenteHoy = lista?.find(c => hoy >= c.fecha_inicio && hoy <= c.fecha_fin)
     cursoSeleccionadoId.value = vigenteHoy?.id ?? lista?.[0]?.id ?? ''
   }, { immediate: true })
+
+  // Las sesiones del curso elegido, con su contenido (subtemas y temas), en
+  // una sola consulta: el filtro por curso va dentro de la propia consulta
+  // (joins !inner) en vez de en una lista de ids en la URL, que con cientos
+  // de sesiones se hacía demasiado larga. Se lee por páginas porque un
+  // curso puede pasar de las 1000 filas que Supabase devuelve como mucho.
+  // Solo se piden las del curso que se ve: al cambiar de curso se vuelven a
+  // pedir. Se leen solo en el navegador (server: false): el curso elegido
+  // se recuerda en localStorage, que el servidor no ve, y al hidratar se
+  // reutilizaría la lista vacía que hubiera pedido el servidor.
+  const repartoAsyncData = useAsyncData('dashboard-reparto', async () => {
+    const cursoId = cursoSeleccionadoId.value
+    if (!cursoId) return { cursoId, sesiones: [] }
+    const { data, error } = await leerTodasLasPaginas((desde, hasta) =>
+      supabase
+        .from('sesiones')
+        .select(`
+          id, fecha, estado, notas, franja_horaria_id,
+          franjas_horarias!inner(grupo_asignaturas!inner(grupos!inner(curso_id))),
+          sesion_subtemas(sesion_id, subtema_id, fraccion, subtemas(id, nombre, tema_id, tipo, temas(id, nombre)))
+        `)
+        .eq('franjas_horarias.grupo_asignaturas.grupos.curso_id', cursoId)
+        .order('fecha', { ascending: true })
+        .order('id', { ascending: true })
+        .range(desde, hasta)
+    )
+    avisarSiError('sesiones', error)
+    // Un fallo no puede parecer "este curso no tiene reparto": se lanza para
+    // que el dashboard enseñe el aviso de error.
+    if (error) throw error
+    return { cursoId, sesiones: data ?? [] }
+  }, { watch: [cursoSeleccionadoId], server: false })
+
+  // Mientras llegan las sesiones del curso elegido (al entrar o al cambiar
+  // de curso) no se enseñan las de otro curso ni se da a entender que no
+  // hay reparto. Al recargar el mismo curso se siguen viendo las de antes.
+  const estadoReparto = computed<'cargando' | 'error' | 'listo'>(() => {
+    if (!cursoSeleccionadoId.value) return 'listo'
+    if (repartoAsyncData.status.value === 'error') return 'error'
+    if (repartoAsyncData.data.value?.cursoId !== cursoSeleccionadoId.value) return 'cargando'
+    return 'listo'
+  })
+
+  const reparto = computed(() =>
+    estadoReparto.value === 'listo' ? repartoAsyncData.data.value?.sesiones ?? [] : []
+  )
+
+  const sesiones = computed(() =>
+    (reparto.value ?? []).map(({ id, fecha, estado, notas, franja_horaria_id }) => ({
+      id, fecha, estado, notas, franja_horaria_id
+    }))
+  )
+
+  const sesionSubtemas = computed(() =>
+    (reparto.value ?? []).flatMap(s =>
+      s.sesion_subtemas.map(({ sesion_id, subtema_id, fraccion }) => ({ sesion_id, subtema_id, fraccion }))
+    )
+  )
+
+  const subtemasReparto = computed(() => {
+    const porId = new Map<string, { id: string, nombre: string, tema_id: string | null, tipo: string }>()
+    for (const s of reparto.value ?? []) {
+      for (const ss of s.sesion_subtemas) {
+        if (ss.subtemas) {
+          const { id, nombre, tema_id, tipo } = ss.subtemas
+          porId.set(id, { id, nombre, tema_id, tipo })
+        }
+      }
+    }
+    return [...porId.values()]
+  })
+
+  const temasReparto = computed(() => {
+    const porId = new Map<string, { id: string, nombre: string }>()
+    for (const s of reparto.value ?? []) {
+      for (const ss of s.sesion_subtemas) {
+        if (ss.subtemas?.temas) porId.set(ss.subtemas.temas.id, ss.subtemas.temas)
+      }
+    }
+    return [...porId.values()]
+  })
+
+  // Tras marcar un festivo, saltar una clase o regenerar el reparto.
+  async function recargarReparto() {
+    await repartoAsyncData.refresh()
+  }
+
+  // Cambia una sesión ya cargada sin volver a pedir todo el reparto.
+  function actualizarSesion(sesionId: string, cambios: Partial<Pick<(typeof reparto.value)[number], 'estado' | 'notas'>>) {
+    const actual = repartoAsyncData.data.value
+    if (!actual) return
+    repartoAsyncData.data.value = {
+      ...actual,
+      sesiones: actual.sesiones.map(s => (s.id === sesionId ? { ...s, ...cambios } : s))
+    }
+  }
 
   // Todo lo demás en el dashboard (horario semanal, reparto, festivos que
   // usa "marcar día no lectivo") se acota al curso elegido: sin esto, un
@@ -293,7 +330,7 @@ export function useDashboardReparto() {
     const { error } = await supabase.from('sesiones').update({ estado: nuevoEstado }).eq('id', sesionId)
     actualizandoEstadoId.value = null
     if (error) return
-    sesiones.value = (sesiones.value ?? []).map(s => (s.id === sesionId ? { ...s, estado: nuevoEstado } : s))
+    actualizarSesion(sesionId, { estado: nuevoEstado })
   }
 
   const guardandoNotasId = ref<string | null>(null)
@@ -304,7 +341,7 @@ export function useDashboardReparto() {
     const { error } = await supabase.from('sesiones').update({ notas: notas || null }).eq('id', sesionId)
     guardandoNotasId.value = null
     if (error) return
-    sesiones.value = (sesiones.value ?? []).map(s => (s.id === sesionId ? { ...s, notas: notas || null } : s))
+    actualizarSesion(sesionId, { notas: notas || null })
   }
 
   function detalleSesion(sesion: { id: string, fecha: string, estado: string, notas: string | null, franja_horaria_id: string }) {
@@ -481,6 +518,8 @@ export function useDashboardReparto() {
   // hay sesiones de otras asignaturas, para no esconder las pendientes
   // solo porque alguna otra ya esté repartida.
   const asignaturasPendientesDeReparto = computed(() => {
+    // Sin las sesiones cargadas, todas parecerían pendientes.
+    if (estadoReparto.value !== 'listo') return []
     const gaConHorarioIds = new Set(horariosDelCurso.value.map(f => f.grupo_asignatura_id))
     const gaIdPorFranjaId = new Map(horariosDelCurso.value.map(f => [f.id, f.grupo_asignatura_id]))
     const gaConSesionesIds = new Set(
@@ -526,6 +565,7 @@ export function useDashboardReparto() {
     opcionesCurso,
     cursoSeleccionadoId,
     gruposDelCurso,
+    estadoReparto,
     recargarReparto
   }
 }
