@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agruparEnBloques, construirSlots, estaEnFestivo, motivoNoSeRecupera, prepararRecuperarClase, motivoNoSeEliminaReparto, recolocacionSinCambios, recolocarDesde, trasladarNotas, repartirBloques, sesionesAlSaltarUnDia, subtemasYaDados, temarioAfectaAlReparto } from './repartoAlgoritmo'
+import { repartoInicial, agruparEnBloques, construirSlots, estaEnFestivo, motivoNoSeRecupera, prepararRecuperarClase, motivoNoSeEliminaReparto, recolocacionSinCambios, recolocarDesde, trasladarNotas, repartirBloques, sesionesAlSaltarUnDia, subtemasYaDados, temarioAfectaAlReparto } from './repartoAlgoritmo'
 
 describe('estaEnFestivo', () => {
   it('detecta una fecha dentro del rango, incluyendo los extremos', () => {
@@ -733,5 +733,47 @@ describe('motivoNoSeEliminaReparto', () => {
 
   it('las clases canceladas sin nota no cuentan', () => {
     expect(motivoNoSeEliminaReparto([{ fecha: '2026-10-05', estado: 'cancelada', notas: '  ' }], hoy)).toBeUndefined()
+  })
+})
+
+describe('repartoInicial', () => {
+  // Lunes y miércoles de dos semanas: 4 clases.
+  const franjas = [
+    { franjaId: 'lun', diaSemana: 'lunes' as const, horaInicio: '09:00' },
+    { franjaId: 'mie', diaSemana: 'miercoles' as const, horaInicio: '10:00' }
+  ]
+  const params = {
+    franjas,
+    fechaInicio: '2026-09-07',
+    fechaFin: '2026-09-18',
+    festivos: [],
+    subtemas: [
+      { id: 'a', duracionSesiones: 0.5 },
+      { id: 'b', duracionSesiones: 0.5 },
+      { id: 'c', duracionSesiones: 2 }
+    ]
+  }
+
+  it('reparte los bloques en las clases y agrupa los subtemas de media sesión en una', () => {
+    const { sesiones, subtemasNoAsignadosIds } = repartoInicial(params)
+
+    expect(subtemasNoAsignadosIds).toEqual([])
+    expect(sesiones).toEqual([
+      { franjaId: 'lun', fecha: '2026-09-07', subtemas: [{ subtemaId: 'a', fraccion: 0.5 }, { subtemaId: 'b', fraccion: 0.5 }] },
+      { franjaId: 'mie', fecha: '2026-09-09', subtemas: [{ subtemaId: 'c', fraccion: 1 }] },
+      { franjaId: 'lun', fecha: '2026-09-14', subtemas: [{ subtemaId: 'c', fraccion: 1 }] }
+    ])
+  })
+
+  it('no pone clase en los días saltados y corre el resto', () => {
+    const { slots, sesiones } = repartoInicial({ ...params, canceladas: new Set(['mie__2026-09-09']) })
+
+    expect(slots.map(s => s.fecha)).toEqual(['2026-09-07', '2026-09-14', '2026-09-16'])
+    expect(sesiones.map(s => s.fecha)).toEqual(['2026-09-07', '2026-09-14', '2026-09-16'])
+  })
+
+  it('lo que no cabe queda sin asignar', () => {
+    const { subtemasNoAsignadosIds } = repartoInicial({ ...params, subtemas: [...params.subtemas, { id: 'd', duracionSesiones: 3 }] })
+    expect(subtemasNoAsignadosIds).toEqual(['d'])
   })
 })
