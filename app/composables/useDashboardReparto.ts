@@ -536,7 +536,45 @@ export function useDashboardReparto() {
       }))
   })
 
+  // Vista "Hoy": las clases de hoy (o del próximo día con clase) del curso
+  // elegido, con la última nota de cada asignatura-grupo. Mientras cargan
+  // las sesiones no se da a entender que hoy no hay clase.
+  // "Hoy" se recalcula al volver a la pestaña: si se queda abierta de un
+  // día para otro, no sigue enseñando las clases de ayer.
+  const hoy = ref(fechaLocalISO())
+  if (import.meta.client) {
+    const actualizarHoy = () => {
+      if (document.visibilityState === 'visible') hoy.value = fechaLocalISO()
+    }
+    onMounted(() => document.addEventListener('visibilitychange', actualizarHoy))
+    onBeforeUnmount(() => document.removeEventListener('visibilitychange', actualizarHoy))
+  }
+
+  // Sin curso elegido o sin reparto generado no hay nada que enseñar (de lo
+  // segundo ya avisa "pendientes de reparto").
+  const resumenDeHoy = computed(() => {
+    if (estadoReparto.value !== 'listo' || !cursoSeleccionadoId.value || !sesionesDelCurso.value.length) return null
+    const horaPorPeriodo = new Map((periodos.value ?? []).map(p => [p.id, p.hora_inicio]))
+    const franjas = horariosDelCurso.value.map(f => ({
+      id: f.id,
+      grupoAsignaturaId: f.grupo_asignatura_id,
+      horaInicio: horaPorPeriodo.get(f.periodo_id) ?? '',
+      propia: f.propia !== false
+    }))
+    const resumen = resumenHoy(
+      sesionesDelCurso.value.map(s => ({ id: s.id, fecha: s.fecha, estado: s.estado, notas: s.notas, franjaId: s.franja_horaria_id })),
+      franjas,
+      hoy.value
+    )
+    const sesionPorId = new Map(sesionesDelCurso.value.map(s => [s.id, s]))
+    return {
+      ...resumen,
+      clases: resumen.clases.map(c => ({ ...c, detalle: detalleSesion(sesionPorId.get(c.sesionId)!) }))
+    }
+  })
+
   return {
+    resumenDeHoy,
     profesor,
     cursos,
     festivos,

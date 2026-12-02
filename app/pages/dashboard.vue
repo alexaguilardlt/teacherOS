@@ -25,8 +25,20 @@ const {
   sesionesDelCurso,
   gruposDelCurso,
   estadoReparto,
+  resumenDeHoy,
   recargarReparto
 } = useDashboardReparto()
+
+const DIAS_SEMANA_LARGOS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
+
+// "jueves 3/12", con el año si no es el de hoy (las fechas van en UTC para
+// no cambiar de día).
+function fechaCorta(fechaISO: string) {
+  const [anio, mes, dia] = fechaISO.split('-').map(Number)
+  const diaSemana = DIAS_SEMANA_LARGOS[new Date(Date.UTC(anio!, mes! - 1, dia!)).getUTCDay()]
+  const conAnio = String(anio) !== fechaLocalISO().slice(0, 4) ? `/${anio}` : ''
+  return `${diaSemana} ${dia}/${mes}${conAnio}`
+}
 
 const { previsualizar, confirmar } = useRedistribucion()
 
@@ -304,6 +316,86 @@ async function onConfirmarRedistribucion() {
       />
 
       <main class="min-w-0 flex-1">
+        <UCard
+          v-if="resumenDeHoy"
+          class="mb-6"
+          data-testid="tarjeta-hoy"
+        >
+          <template #header>
+            <h2 class="font-semibold">
+              {{ resumenDeHoy.esHoy ? 'Hoy' : resumenDeHoy.fecha ? `Hoy no tienes clase · Próxima: ${fechaCorta(resumenDeHoy.fecha)}` : 'Hoy' }}
+            </h2>
+          </template>
+
+          <p
+            v-if="!resumenDeHoy.fecha"
+            class="text-sm text-muted"
+          >
+            No te quedan clases en este curso.
+          </p>
+
+          <ul
+            v-else
+            class="flex flex-col divide-y divide-default"
+          >
+            <li
+              v-for="clase in resumenDeHoy.clases"
+              :key="clase.sesionId"
+              class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0"
+            >
+              <div class="min-w-0 flex-1">
+                <p class="flex items-center gap-2 font-medium">
+                  <span class="text-sm text-muted tabular-nums">{{ clase.horaInicio.slice(0, 5) }}</span>
+                  <span
+                    class="size-2.5 shrink-0 rounded-full"
+                    aria-hidden="true"
+                    :style="{ backgroundColor: clase.detalle.color }"
+                  />
+                  {{ clase.detalle.grupo }} · {{ clase.detalle.asignatura }}
+                </p>
+                <p class="mt-1 text-sm">
+                  {{ clase.detalle.contenido || 'Sin contenido asignado' }}
+                </p>
+                <p
+                  v-if="clase.detalle.notas"
+                  class="mt-1 text-sm whitespace-pre-line"
+                >
+                  <span class="text-muted">Nota para esta clase:</span> {{ clase.detalle.notas }}
+                </p>
+                <p
+                  v-if="clase.notaAnterior"
+                  class="mt-1 text-sm whitespace-pre-line"
+                >
+                  <span class="text-muted">Última nota ({{ fechaCorta(clase.notaAnterior.fecha) }}):</span> {{ clase.notaAnterior.notas }}
+                </p>
+              </div>
+
+              <div
+                v-if="resumenDeHoy.esHoy"
+                class="flex items-center gap-2"
+              >
+                <UBadge
+                  :color="colorEstado[clase.detalle.estado] ?? 'neutral'"
+                  variant="subtle"
+                >
+                  {{ etiquetaEstado[clase.detalle.estado] }}
+                </UBadge>
+                <UButton
+                  :icon="clase.detalle.estado === 'impartida' ? 'i-lucide-rotate-ccw' : 'i-lucide-check'"
+                  color="neutral"
+                  variant="subtle"
+                  size="xs"
+                  :loading="actualizandoEstadoId === clase.sesionId"
+                  :aria-label="`${clase.detalle.estado === 'impartida' ? 'Desmarcar' : 'Marcar impartida'}: ${clase.detalle.grupo} ${clase.detalle.asignatura}`"
+                  @click="alternarImpartida(clase.sesionId, clase.detalle.estado)"
+                >
+                  {{ clase.detalle.estado === 'impartida' ? 'Desmarcar' : 'Marcar impartida' }}
+                </UButton>
+              </div>
+            </li>
+          </ul>
+        </UCard>
+
         <UCard class="mb-6">
           <template #header>
             <div class="flex flex-wrap items-center justify-between gap-3">

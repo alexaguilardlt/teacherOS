@@ -14,14 +14,15 @@
   media sesión a subtemas o juntar dos subtemas, con vista previa.
 - **Corregir el reparto a mano**: en una primera versión, mover un subtema a la
   sesión anterior o siguiente y recolocar el resto.
-- **Vista "Hoy"** al entrar en el dashboard: qué toca hoy en cada grupo, la
-  nota de la última sesión y marcar como impartida.
 - Drag and drop al crear o editar el temario (hoy hay flechas de subir/bajar).
 - Copias de seguridad de la base de datos mientras se esté en el plan gratuito
   de Supabase (no tiene copias restaurables).
 
 ## Hechas
 
+- Vista "Hoy" arriba del dashboard: las clases de hoy (o del próximo día con
+  clase) en orden de hora, con su contenido, su nota, la última nota de esa
+  asignatura-grupo y el botón de marcar como impartida.
 - Regenerar un reparto ya hecho no borra lo dado: reorganiza desde hoy lo
   pendiente, con vista previa, conservando lo pasado, lo impartido, las clases
   saltadas y las notas. Con clases dadas o notas, el reparto no se puede
