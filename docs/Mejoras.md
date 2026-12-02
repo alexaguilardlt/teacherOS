@@ -20,6 +20,10 @@
 
 ## Hechas
 
+- Importar el temario desde Excel (.xlsx), en el asistente y al editar una
+  asignatura: una fila por punto (Tema, Punto del tema, Sesiones, Tipo), con
+  plantilla descargable y resumen o filas con errores antes de añadirlo. Se
+  añade al editor y se guarda como siempre.
 - Vista "Hoy" arriba del dashboard: las clases de hoy (o del próximo día con
   clase) en orden de hora, con su contenido, su nota, la última nota de esa
   asignatura-grupo y el botón de marcar como impartida.

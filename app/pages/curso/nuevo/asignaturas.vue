@@ -1,7 +1,15 @@
 <script setup lang="ts">
-import type { TipoElementoSuelto } from '~/stores/cursoWizard.types'
+import type { ElementoTemarioWizard, TipoElementoSuelto } from '~/stores/cursoWizard.types'
 
 const store = useCursoWizardStore()
+
+// Aviso tras importar de Excel, por asignatura: lo importado va al final de
+// una tarjeta que puede ser larga.
+const avisosImportacion = ref<Record<string, string>>({})
+function importar(asignaturaClienteId: string, elementos: ElementoTemarioWizard[]) {
+  store.importarElementos(asignaturaClienteId, elementos)
+  avisosImportacion.value[asignaturaClienteId] = `Añadidos ${elementos.length} ${elementos.length === 1 ? 'elemento' : 'elementos'} al final del temario de esta asignatura. Revísalos antes de seguir.`
+}
 
 const etiquetaTipoSuelto: Record<TipoElementoSuelto, string> = {
   repaso: 'Repaso',
@@ -248,7 +256,20 @@ const opcionesTipoSuelto: { tipo: TipoElementoSuelto, etiqueta: string }[] = [
           >
             {{ opcion.etiqueta }}
           </UButton>
+
+          <ImportarTemarioExcel @importar="elementos => importar(asignatura.clienteId, elementos)" />
         </div>
+
+        <UAlert
+          v-if="avisosImportacion[asignatura.clienteId]"
+          color="success"
+          variant="subtle"
+          icon="i-lucide-check"
+          role="status"
+          :title="avisosImportacion[asignatura.clienteId]"
+          :close="true"
+          @update:open="delete avisosImportacion[asignatura.clienteId]"
+        />
       </div>
     </UCard>
 

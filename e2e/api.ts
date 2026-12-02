@@ -32,6 +32,17 @@ export async function anotarSesion(sesionId: string, notas: string) {
   await api(`sesiones?id=eq.${sesionId}`, { method: 'PATCH', body: JSON.stringify({ notas }) })
 }
 
+// Nombre, tipo y duración de los puntos del temario de una asignatura, en orden.
+export async function subtemasDeAsignatura(nombreAsignatura: string) {
+  const filtro = new URLSearchParams({
+    'select': 'nombre,tipo,duracion_sesiones,asignaturas!inner(nombre)',
+    'asignaturas.nombre': `eq.${nombreAsignatura}`,
+    'order': 'orden.asc'
+  })
+  const filas = await api(`subtemas?${filtro}`) as { nombre: string, tipo: string, duracion_sesiones: number }[]
+  return filas.map(f => [f.nombre, f.tipo, Number(f.duracion_sesiones)])
+}
+
 export async function sesionesConNota(notas: string) {
   return await api(`sesiones?select=id,fecha&notas=eq.${encodeURIComponent(notas)}`) as { id: string, fecha: string }[]
 }

@@ -135,15 +135,26 @@ const elementosOrdenables = [
 
 const elementos = ref<ElementoTemarioWizard[]>(elementosOrdenables.map(e => e.elemento))
 
+// Lo importado se añade al final y no se guarda hasta pulsar "Guardar
+// cambios" (con su vista previa si ya hay reparto).
+const avisoImportacion = ref('')
+function importarElementos(nuevos: ElementoTemarioWizard[]) {
+  elementos.value.push(...nuevos)
+  avisoImportacion.value = `Añadidos ${nuevos.length} ${nuevos.length === 1 ? 'elemento' : 'elementos'} al final del temario. Revísalos y pulsa "Guardar cambios".`
+}
+
 function agregarTema() {
+  avisoImportacion.value = ''
   elementos.value.push({ clienteId: crypto.randomUUID(), clase: 'tema', nombre: '', subtemas: [], duracionSesiones: 1 })
 }
 
 function agregarElementoSuelto(tipo: TipoElementoSuelto) {
+  avisoImportacion.value = ''
   elementos.value.push({ clienteId: crypto.randomUUID(), clase: 'suelto', tipo, nombre: '', duracionSesiones: 1 })
 }
 
 function eliminarElemento(elementoClienteId: string) {
+  avisoImportacion.value = ''
   elementos.value = elementos.value.filter(elemento => elemento.clienteId !== elementoClienteId)
 }
 
@@ -152,11 +163,13 @@ function moverElemento(elementoClienteId: string, direccion: 'arriba' | 'abajo')
 }
 
 function agregarSubtema(temaClienteId: string) {
+  avisoImportacion.value = ''
   const tema = elementos.value.find((e): e is TemaWizard => e.clienteId === temaClienteId && e.clase === 'tema')
   tema?.subtemas.push({ clienteId: crypto.randomUUID(), nombre: '', duracionSesiones: 1 })
 }
 
 function eliminarSubtema(temaClienteId: string, subtemaClienteId: string) {
+  avisoImportacion.value = ''
   const tema = elementos.value.find((e): e is TemaWizard => e.clienteId === temaClienteId && e.clase === 'tema')
   if (!tema) return
   tema.subtemas = tema.subtemas.filter(subtema => subtema.clienteId !== subtemaClienteId)
@@ -179,6 +192,7 @@ const previewsRecolocacion = ref<PreviewGrupoAsignatura[]>([])
 const modalRecolocarAbierto = ref(false)
 
 async function guardar() {
+  avisoImportacion.value = ''
   guardando.value = true
   errorMessage.value = ''
 
@@ -508,7 +522,19 @@ async function eliminarAsignatura() {
       >
         {{ opcion.etiqueta }}
       </UButton>
+
+      <ImportarTemarioExcel @importar="importarElementos" />
     </div>
+
+    <UAlert
+      v-if="avisoImportacion"
+      role="status"
+      color="success"
+      variant="subtle"
+      icon="i-lucide-check"
+      :title="avisoImportacion"
+      class="mb-6"
+    />
 
     <UAlert
       v-if="errorMessage"

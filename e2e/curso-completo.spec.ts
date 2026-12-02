@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { gotoReady, login } from './auth'
 import { fechaLocalISO } from '../app/utils/fechas'
 import { limpiarDatosDePrueba } from './cleanup'
-import { anotarSesion, primeraSesionDelGrupo, sesionesConNota } from './api'
+import { anotarSesion, primeraSesionDelGrupo, sesionesConNota, subtemasDeAsignatura } from './api'
 
 // Recorre el asistente completo con dos horarios tipo (uno con vigencia
 // reducida en septiembre, otro "normal" el resto del curso), una
@@ -15,12 +15,15 @@ const sufijo = Date.now()
 const nombreCurso = `E2E ${sufijo}`
 const nombreAsignatura = `Matemáticas E2E ${sufijo}`
 const nombreGrupo = `2º ESO E2E ${sufijo}`
+// Segunda asignatura, con el temario importado de la plantilla de Excel.
+const nombreAsignaturaExcel = `Biología E2E ${sufijo}`
 
 // Se borra el curso y la asignatura de este test tanto si pasa como si
 // falla, para que ejecuciones repetidas no acumulen datos ni choquen
 // entre sí (mismas fechas/horas de una vez para otra).
 test.afterEach(async () => {
   await limpiarDatosDePrueba({ curso: nombreCurso, asignatura: nombreAsignatura })
+  await limpiarDatosDePrueba({ asignatura: nombreAsignaturaExcel })
 })
 
 test('crear un curso con horario reducido+normal, generar reparto y verlo en el dashboard', async ({ page }) => {
@@ -76,6 +79,15 @@ test('crear un curso con horario reducido+normal, generar reparto y verlo en el 
   await page.getByRole('button', { name: 'Añadir examen' }).click()
   await page.getByLabel('Nombre', { exact: true }).fill('Examen parcial')
 
+  // Otra asignatura con el temario importado de la plantilla de Excel (sin
+  // grupo: solo se comprueba que el asistente la guarda entera).
+  await page.getByRole('button', { name: 'Añadir asignatura' }).click()
+  await page.getByLabel('Nombre de la asignatura').last().fill(nombreAsignaturaExcel)
+  await page.getByRole('button', { name: 'Importar desde Excel' }).last().click()
+  await page.getByRole('dialog').getByLabel('Archivo de Excel (.xlsx)').setInputFiles('public/plantilla-temario.xlsx')
+  await page.getByRole('dialog').getByRole('button', { name: 'Añadir al temario' }).click()
+  await expect(page.getByText('Añadidos 4 elementos al final del temario de esta asignatura.', { exact: false })).toBeVisible()
+
   await expect(page.getByRole('link', { name: 'Siguiente' })).toBeEnabled()
   await page.getByRole('link', { name: 'Siguiente' }).click()
   await page.waitForURL('/curso/nuevo/grupos')
@@ -109,6 +121,14 @@ test('crear un curso con horario reducido+normal, generar reparto y verlo en el 
 
   await page.getByRole('button', { name: 'Guardar curso' }).click()
   await page.waitForURL('/dashboard')
+
+  expect(await subtemasDeAsignatura(nombreAsignaturaExcel)).toEqual([
+    ['Características de los seres vivos', 'contenido', 2],
+    ['La célula', 'contenido', 1.5],
+    ['2. Los hongos', 'contenido', 3],
+    ['Repaso de los temas 1 y 2', 'repaso', 1],
+    ['Examen primer trimestre', 'examen', 1]
+  ])
 
   // Generar el reparto desde el enlace directo del dashboard.
   const enlaceReparto = page.getByRole('link', { name: new RegExp(`${nombreAsignatura} — ${nombreGrupo}`) })
