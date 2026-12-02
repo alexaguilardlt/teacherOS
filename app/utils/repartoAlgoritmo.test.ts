@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agruparEnBloques, construirSlots, estaEnFestivo, motivoNoSeRecupera, prepararRecuperarClase, recolocacionSinCambios, recolocarDesde, trasladarNotas, repartirBloques, sesionesAlSaltarUnDia, subtemasYaDados, temarioAfectaAlReparto } from './repartoAlgoritmo'
+import { agruparEnBloques, construirSlots, estaEnFestivo, motivoNoSeRecupera, prepararRecuperarClase, motivoNoSeEliminaReparto, recolocacionSinCambios, recolocarDesde, trasladarNotas, repartirBloques, sesionesAlSaltarUnDia, subtemasYaDados, temarioAfectaAlReparto } from './repartoAlgoritmo'
 
 describe('estaEnFestivo', () => {
   it('detecta una fecha dentro del rango, incluyendo los extremos', () => {
@@ -695,5 +695,43 @@ describe('trasladarNotas', () => {
 
     expect(sesionesNuevas[0]!.notas).toBeUndefined()
     expect(notasPerdidas).toEqual([])
+  })
+})
+
+describe('motivoNoSeEliminaReparto', () => {
+  const hoy = '2026-12-02'
+
+  it('se puede eliminar si todo es futuro', () => {
+    expect(motivoNoSeEliminaReparto([{ fecha: '2026-12-10', estado: 'confirmada' }], hoy)).toBeUndefined()
+  })
+
+  it('un reparto recién generado a mitad de curso se puede eliminar', () => {
+    const sesiones = [
+      { fecha: '2026-09-12', estado: 'propuesta', notas: null },
+      { fecha: '2026-12-10', estado: 'propuesta', notas: null }
+    ]
+    expect(motivoNoSeEliminaReparto(sesiones, hoy)).toBeUndefined()
+  })
+
+  it('no se puede si hay clases pasadas confirmadas, y dice desde cuándo', () => {
+    const sesiones = [
+      { fecha: '2026-12-10', estado: 'confirmada' },
+      { fecha: '2026-10-05', estado: 'confirmada' },
+      { fecha: '2026-09-12', estado: 'propuesta' }
+    ]
+    expect(motivoNoSeEliminaReparto(sesiones, hoy)).toBe('Ya hay clases dadas (desde el 05/10/2026): no se puede eliminar el reparto.')
+  })
+
+  it('una clase marcada como impartida cuenta aunque sea de hoy', () => {
+    expect(motivoNoSeEliminaReparto([{ fecha: hoy, estado: 'impartida' }], hoy)).toContain('02/12/2026')
+  })
+
+  it('no se puede si alguna sesión tiene nota, aunque sea futura', () => {
+    const sesiones = [{ fecha: '2027-01-15', estado: 'propuesta', notas: 'Llevar las láminas' }]
+    expect(motivoNoSeEliminaReparto(sesiones, hoy)).toBe('Hay sesiones con notas: no se puede eliminar el reparto.')
+  })
+
+  it('las clases canceladas sin nota no cuentan', () => {
+    expect(motivoNoSeEliminaReparto([{ fecha: '2026-10-05', estado: 'cancelada', notas: '  ' }], hoy)).toBeUndefined()
   })
 })

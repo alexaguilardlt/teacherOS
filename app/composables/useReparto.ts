@@ -84,10 +84,19 @@ export function useReparto() {
       })
       .filter((f): f is NonNullable<typeof f> => f !== null)
 
-    const { data: sesionesAnteriores } = await supabase
+    const { data: sesionesAnteriores, error: errorSesiones } = await supabase
       .from('sesiones')
       .select('id, estado, franja_horaria_id, fecha')
       .in('franja_horaria_id', franjas.map(f => f.id))
+    // Sin saber qué hay, no se genera: podría quedar un reparto duplicado.
+    if (errorSesiones) throw errorSesiones
+
+    // Solo para el primer reparto. Uno que ya existe no se sustituye desde
+    // cero (se perderían las clases dadas y sus notas): se reorganiza desde
+    // hoy con vista previa (previsualizarReorganizar en useRedistribucion).
+    if ((sesionesAnteriores ?? []).some(s => s.estado !== 'cancelada')) {
+      throw new Error('Esta asignatura ya tiene reparto: usa "Regenerar reparto" para reorganizarlo desde hoy.')
+    }
 
     // Un día cancelado (una clase saltada) sigue sin clase aunque se regenere.
     const canceladas = new Set(
@@ -117,16 +126,10 @@ export function useReparto() {
       sesionesPorClave.get(clave)!.subtemas.push({ subtemaId: a.subtemaId, fraccion: a.fraccion })
     }
 
-    // Si ya había un reparto, se sustituye entero (también lo impartido: es
-    // "regenerar desde cero"), salvo las clases canceladas: siguen siendo días
-    // sin clase. Borrar el viejo y crear el nuevo va en una sola transacción:
-    // si algo falla, el reparto anterior se queda como estaba.
+    // Las clases canceladas (días saltados antes de generar) se quedan: siguen
+    // siendo días sin clase.
     const { data: sesionesCreadas, error } = await supabase.rpc('aplicar_recolocacion', {
-      recolocaciones: [aRecolocacionJson(
-        (sesionesAnteriores ?? []).filter(s => s.estado !== 'cancelada').map(s => s.id),
-        [...sesionesPorClave.values()],
-        'propuesta'
-      )]
+      recolocaciones: [aRecolocacionJson([], [...sesionesPorClave.values()], 'propuesta')]
     })
     if (error) throw error
 
@@ -143,6 +146,16 @@ export function useReparto() {
       .eq('grupo_asignatura_id', grupoAsignaturaId)
     const franjaIds = (franjas ?? []).map(f => f.id)
     if (!franjaIds.length) return
+
+    // Se vuelve a comprobar con los datos de ahora (otra pestaña puede haber
+    // marcado una clase como impartida): lo ya dado no se borra.
+    const { data: sesiones, error: errorSesiones } = await supabase
+      .from('sesiones')
+      .select('fecha, estado, notas')
+      .in('franja_horaria_id', franjaIds)
+    if (errorSesiones) throw errorSesiones
+    const motivo = motivoNoSeEliminaReparto(sesiones ?? [], fechaLocalISO())
+    if (motivo) throw new Error(motivo)
 
     const { error } = await supabase
       .from('sesiones')

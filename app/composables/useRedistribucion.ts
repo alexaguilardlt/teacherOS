@@ -556,9 +556,62 @@ export function useRedistribucion() {
     return preview
   }
 
+  // Regenerar un reparto que ya existe: lo pasado, lo impartido y las clases
+  // saltadas se quedan como están, y lo que falta por dar se reparte de
+  // nuevo desde hoy (o desde el inicio, si el curso no ha empezado). Las
+  // notas viajan con su contenido. Se confirma con confirmarUnaAsignatura.
+  async function previsualizarReorganizar(grupoAsignaturaId: string): Promise<PreviewGrupoAsignatura> {
+    const { data: ga } = await supabase
+      .from('grupo_asignaturas')
+      .select('id, grupo_id, asignatura_id')
+      .eq('id', grupoAsignaturaId)
+      .single()
+    if (!ga) throw new Error('No se ha encontrado la asignación de esta asignatura al grupo.')
+
+    const { data: grupo } = await supabase
+      .from('grupos')
+      .select('nombre, curso_id')
+      .eq('id', ga.grupo_id)
+      .single()
+    if (!grupo) throw new Error('No se ha encontrado el grupo.')
+
+    const { data: curso } = await supabase
+      .from('cursos')
+      .select('fecha_inicio, fecha_fin')
+      .eq('id', grupo.curso_id)
+      .single()
+    if (!curso) throw new Error('No se ha encontrado el curso.')
+
+    const hoy = fechaLocalISO()
+    if (hoy > curso.fecha_fin) throw new Error('El curso ya ha terminado: no hay nada que reorganizar.')
+
+    const { data: festivos } = await supabase
+      .from('dias_no_lectivos')
+      .select('fecha_inicio, fecha_fin')
+      .eq('curso_id', grupo.curso_id)
+
+    const datos = await cargarSesionesYFranjas(ga.id)
+    if (!datos) throw new Error('Esta asignatura no tiene reparto.')
+
+    const preview = await calcularRecolocacion(ga, datos, {
+      fechaCorte: hoy > curso.fecha_inicio ? hoy : curso.fecha_inicio,
+      fechaFin: curso.fecha_fin,
+      festivos: (festivos ?? []).map(f => ({ inicio: f.fecha_inicio, fin: f.fecha_fin }))
+    })
+
+    const { data: asignatura } = await supabase
+      .from('asignaturas')
+      .select('nombre')
+      .eq('id', ga.asignatura_id)
+      .single()
+    preview.grupoNombre = grupo.nombre
+    preview.asignaturaNombre = asignatura?.nombre ?? ''
+    return preview
+  }
+
   async function confirmarUnaAsignatura(preview: PreviewGrupoAsignatura) {
     await aplicarRecolocaciones([preview])
   }
 
-  return { previsualizar, confirmar, previsualizarUnaAsignatura, previsualizarRecuperarClase, confirmarUnaAsignatura, previsualizarCambioTemario, previsualizarCambioHorario, previsualizarCambioCurso, aplicarRecolocaciones }
+  return { previsualizar, confirmar, previsualizarUnaAsignatura, previsualizarRecuperarClase, previsualizarReorganizar, confirmarUnaAsignatura, previsualizarCambioTemario, previsualizarCambioHorario, previsualizarCambioCurso, aplicarRecolocaciones }
 }
