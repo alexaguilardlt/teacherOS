@@ -143,6 +143,34 @@ export function repartirBloques(bloques: Bloque[], slots: Slot[]): ResultadoRepa
   return { asignaciones, subtemasNoAsignadosIds }
 }
 
+// Primer reparto de una asignatura-grupo: las fechas de clase de sus
+// franjas (sin festivos ni los días ya saltados, `canceladas` con claves
+// "franjaId__fecha"), los subtemas en bloques y los bloques repartidos,
+// agrupados en una sesión por franja y fecha.
+export function repartoInicial(params: {
+  franjas: FranjaParaSlots[]
+  fechaInicio: string
+  fechaFin: string
+  festivos: RangoFecha[]
+  subtemas: SubtemaParaBloques[]
+  canceladas?: Set<string>
+}): { slots: Slot[], sesiones: SesionRecolocada[], subtemasNoAsignadosIds: string[] } {
+  const canceladas = params.canceladas ?? new Set<string>()
+  const slots = construirSlots(params.franjas, params.fechaInicio, params.fechaFin, params.festivos)
+    .filter(slot => !canceladas.has(`${slot.franjaId}__${slot.fecha}`))
+  const { asignaciones, subtemasNoAsignadosIds } = repartirBloques(agruparEnBloques(params.subtemas), slots)
+
+  const sesionesPorClave = new Map<string, SesionRecolocada>()
+  for (const a of asignaciones) {
+    const clave = `${a.slot.franjaId}__${a.slot.fecha}`
+    if (!sesionesPorClave.has(clave)) {
+      sesionesPorClave.set(clave, { franjaId: a.slot.franjaId, fecha: a.slot.fecha, subtemas: [] })
+    }
+    sesionesPorClave.get(clave)!.subtemas.push({ subtemaId: a.subtemaId, fraccion: a.fraccion })
+  }
+  return { slots, sesiones: [...sesionesPorClave.values()], subtemasNoAsignadosIds }
+}
+
 export interface SesionExistente {
   id: string
   franjaId: string

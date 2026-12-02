@@ -60,6 +60,30 @@ E2E_TEST_PASSWORD=...
 
 Crea un curso completo con esa cuenta, lo recorre y lo borra al terminar.
 
+## Cuenta de demostración
+
+Para enseñar la app: una profesora de Biología y Geología con tres grupos y
+el curso escolar en marcha repartido, con clases dadas hasta hoy, una clase
+saltada y notas.
+
+1. Crea la cuenta desde la app (el email tiene que contener `demo`).
+2. Pon sus datos en `.env.demo.local` (no se versiona):
+
+   ```bash
+   DEMO_EMAIL=...
+   DEMO_PASSWORD=...
+   ```
+
+3. Lánzalo, y otra vez cada vez que quieras dejarla como nueva:
+
+   ```bash
+   pnpm demo
+   ```
+
+Borra todo lo que tenga la cuenta demo y lo vuelve a crear para el día de
+hoy. Si la cuenta tiene cursos o asignaturas que no son de la demo, no borra
+nada.
+
 ## Documentación
 
 - [Visión del producto](docs/00-product/Vision.md) y [MVP](docs/01-prd/MVP.md)

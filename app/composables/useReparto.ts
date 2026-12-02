@@ -102,34 +102,22 @@ export function useReparto() {
     const canceladas = new Set(
       (sesionesAnteriores ?? []).filter(s => s.estado === 'cancelada').map(s => `${s.franja_horaria_id}__${s.fecha}`)
     )
-    const slots = construirSlots(franjasParaSlots, curso.fecha_inicio, curso.fecha_fin, festivosRangos)
-      .filter(slot => !canceladas.has(`${slot.franjaId}__${slot.fecha}`))
+    const { slots, sesiones, subtemasNoAsignadosIds } = repartoInicial({
+      franjas: franjasParaSlots,
+      fechaInicio: curso.fecha_inicio,
+      fechaFin: curso.fecha_fin,
+      festivos: festivosRangos,
+      subtemas: subtemasOrdenados.map(s => ({ id: s.id, duracionSesiones: Number(s.duracion_sesiones) })),
+      canceladas
+    })
     if (!slots.length) {
       throw new Error('No hay días lectivos disponibles para el horario de este grupo.')
-    }
-
-    // --- 2) Agrupar subtemas en bloques según su duración (0.5 sesiones se emparejan) ---
-    const bloques = agruparEnBloques(
-      subtemasOrdenados.map(s => ({ id: s.id, duracionSesiones: Number(s.duracion_sesiones) }))
-    )
-
-    // --- 3) Repartir los bloques a lo largo de todo el curso (no solo al principio) ---
-    const { asignaciones, subtemasNoAsignadosIds } = repartirBloques(bloques, slots)
-
-    // --- 4) Agrupar por sesión (misma franja+fecha) e insertar ---
-    const sesionesPorClave = new Map<string, { franjaId: string, fecha: string, subtemas: { subtemaId: string, fraccion: number }[] }>()
-    for (const a of asignaciones) {
-      const clave = `${a.slot.franjaId}__${a.slot.fecha}`
-      if (!sesionesPorClave.has(clave)) {
-        sesionesPorClave.set(clave, { franjaId: a.slot.franjaId, fecha: a.slot.fecha, subtemas: [] })
-      }
-      sesionesPorClave.get(clave)!.subtemas.push({ subtemaId: a.subtemaId, fraccion: a.fraccion })
     }
 
     // Las clases canceladas (días saltados antes de generar) se quedan: siguen
     // siendo días sin clase.
     const { data: sesionesCreadas, error } = await supabase.rpc('aplicar_recolocacion', {
-      recolocaciones: [aRecolocacionJson([], [...sesionesPorClave.values()], 'propuesta')]
+      recolocaciones: [aRecolocacionJson([], sesiones, 'propuesta')]
     })
     if (error) throw error
 

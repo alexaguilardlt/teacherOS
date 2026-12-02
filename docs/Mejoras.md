@@ -20,6 +20,8 @@
 
 ## Hechas
 
+- Cuenta de demostración (`pnpm demo`): un curso escolar completo y al día,
+  creado con las mismas funciones que el asistente y "Generar reparto".
 - Importar el temario desde Excel (.xlsx), en el asistente y al editar una
   asignatura: una fila por punto (Tema, Punto del tema, Sesiones, Tipo), con
   plantilla descargable y resumen o filas con errores antes de añadirlo. Se
