@@ -18,9 +18,10 @@ const SIN_LIMITE_FIN = '9999-12-31'
 
 const COLORES_GRUPO = ['#3b82f6', '#ef4444', '#22c55e', '#f59e0b', '#a855f7', '#06b6d4', '#ec4899']
 
-// La duración se introduce en bloques de 0.5 sesiones (0.5, 1, 1.5, 2...).
+// La duración se introduce en bloques de 0.5 sesiones (0.5, 1, 1.5, 2...),
+// y la base de datos no admite 100 o más (numeric(3,1)).
 function esDuracionValida(duracion: number) {
-  return duracion > 0 && Math.round(duracion * 2) === duracion * 2
+  return duracion > 0 && duracion < 100 && Math.round(duracion * 2) === duracion * 2
 }
 
 function esTema(elemento: ElementoTemarioWizard): elemento is TemaWizard {
@@ -272,6 +273,12 @@ export const useCursoWizardStore = defineStore('curso-wizard', {
         nombre: '',
         duracionSesiones: 1
       })
+    },
+
+    // Temario leído de un Excel: se añade al final, tal cual.
+    importarElementos(asignaturaClienteId: string, elementos: ElementoTemarioWizard[]) {
+      const asignatura = this.asignaturas.find(a => a.clienteId === asignaturaClienteId)
+      asignatura?.elementos.push(...elementos)
     },
 
     eliminarElemento(asignaturaClienteId: string, elementoClienteId: string) {
