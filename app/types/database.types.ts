@@ -160,7 +160,15 @@ export type Database = {
           orden?: number
           creado_en?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: 'subtemas_tema_id_fkey'
+            columns: ['tema_id']
+            isOneToOne: false
+            referencedRelation: 'temas'
+            referencedColumns: ['id']
+          }
+        ]
       }
       grupos: {
         Row: {
@@ -253,7 +261,15 @@ export type Database = {
           asignatura_id?: string
           creado_en?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: 'grupo_asignaturas_grupo_id_fkey'
+            columns: ['grupo_id']
+            isOneToOne: false
+            referencedRelation: 'grupos'
+            referencedColumns: ['id']
+          }
+        ]
       }
       franjas_horarias: {
         Row: {
@@ -280,7 +296,15 @@ export type Database = {
           propia?: boolean
           creado_en?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: 'franjas_horarias_grupo_asignatura_id_fkey'
+            columns: ['grupo_asignatura_id']
+            isOneToOne: false
+            referencedRelation: 'grupo_asignaturas'
+            referencedColumns: ['id']
+          }
+        ]
       }
       sesiones: {
         Row: {
@@ -307,7 +331,15 @@ export type Database = {
           notas?: string | null
           creado_en?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: 'sesiones_franja_horaria_id_fkey'
+            columns: ['franja_horaria_id']
+            isOneToOne: false
+            referencedRelation: 'franjas_horarias'
+            referencedColumns: ['id']
+          }
+        ]
       }
       sesion_subtemas: {
         Row: {
@@ -331,7 +363,22 @@ export type Database = {
           fraccion?: number
           creado_en?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: 'sesion_subtemas_sesion_id_fkey'
+            columns: ['sesion_id']
+            isOneToOne: false
+            referencedRelation: 'sesiones'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'sesion_subtemas_subtema_id_fkey'
+            columns: ['subtema_id']
+            isOneToOne: false
+            referencedRelation: 'subtemas'
+            referencedColumns: ['id']
+          }
+        ]
       }
       periodos_horarios: {
         Row: {

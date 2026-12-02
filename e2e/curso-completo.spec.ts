@@ -124,6 +124,9 @@ test('crear un curso con horario reducido+normal, generar reparto y verlo en el 
 
   await gotoReady(page, '/dashboard')
   await expect(page.getByText(nombreGrupo).first()).toBeVisible()
+  // Las sesiones del curso llegan con su contenido también al cargar la
+  // página entera (se leen en el navegador, filtradas por curso).
+  await expect(page.getByRole('cell', { name: 'Examen parcial' }).first()).toBeVisible()
 
   // Editar el temario después de repartir no puede vaciar las sesiones: el
   // subtema se actualiza (mismo id) en vez de borrarse y recrearse.
