@@ -12,6 +12,7 @@ export type RecolocacionJson = {
     franja_horaria_id: string
     fecha: string
     estado: EstadoSesion
+    notas: string | null
     subtemas: { subtema_id: string, fraccion: number }[]
   }[]
 }
@@ -40,6 +41,7 @@ export function aRecolocacionJson(
       franja_horaria_id: sesion.franjaId,
       fecha: sesion.fecha,
       estado,
+      notas: sesion.notas ?? null,
       subtemas: sesion.subtemas.map(s => ({ subtema_id: s.subtemaId, fraccion: s.fraccion }))
     }))
   }

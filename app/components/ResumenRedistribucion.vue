@@ -25,6 +25,20 @@ defineProps<{
       >
         No caben en lo que queda de curso: {{ preview.subtemasNoAsignados.join(', ') }}.
       </p>
+      <div
+        v-if="preview.notasPerdidas.length"
+        class="mt-1 text-error"
+      >
+        <p>Se perderán estas notas, porque su contenido ya no tiene clase:</p>
+        <ul class="list-disc pl-5">
+          <li
+            v-for="nota in preview.notasPerdidas"
+            :key="nota.sesionId"
+          >
+            {{ nota.fecha.split('-').reverse().join('/') }}: «{{ nota.notas }}»
+          </li>
+        </ul>
+      </div>
     </div>
   </div>
 </template>

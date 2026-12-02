@@ -4,7 +4,7 @@ import { credencialesTest } from './auth'
 // por nombre el curso y la asignatura que haya creado un test, para que
 // ejecuciones repetidas no dejen basura acumulada en la cuenta de pruebas
 // ni choquen entre sí (ej. franjas con las mismas fechas/horas).
-async function tokenTest() {
+export async function tokenTest() {
   const { email, password } = credencialesTest()
   const url = process.env.SUPABASE_URL
   const apikey = process.env.SUPABASE_KEY

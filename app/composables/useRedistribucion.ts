@@ -1,4 +1,4 @@
-import type { RangoFecha, SesionRecolocada } from '~/utils/repartoAlgoritmo'
+import type { NotaPerdida, RangoFecha, SesionRecolocada } from '~/utils/repartoAlgoritmo'
 import type { DiaSemana } from '~/stores/cursoWizard.types'
 
 export type SesionPropuesta = SesionRecolocada
@@ -18,6 +18,9 @@ export interface PreviewGrupoAsignatura {
   // Se quedan como 'cancelada' y sin contenido (una clase saltada).
   sesionesACancelarIds: string[]
   subtemasNoAsignados: string[]
+  // Notas de sesiones que se quitan y cuyo contenido ya no cabe: se avisa
+  // antes de guardar (las demás viajan con su contenido, ver trasladarNotas).
+  notasPerdidas: NotaPerdida[]
   // Crea exactamente las mismas sesiones que quita: no hace falta aplicarla.
   sinCambios: boolean
 }
@@ -85,7 +88,8 @@ export function useRedistribucion() {
     ga: { id: string, grupo_id: string, asignatura_id: string },
     cursoFechaFin: string,
     nuevoFestivo: { fechaInicio: string, fechaFin: string },
-    festivosRangos: RangoFecha[]
+    festivosRangos: RangoFecha[],
+    conservanNota: string[] = []
   ): Promise<PreviewGrupoAsignatura | null> {
     const datos = await cargarSesionesYFranjas(ga.id)
     if (!datos) return null
@@ -102,7 +106,8 @@ export function useRedistribucion() {
     return calcularRecolocacion(ga, datos, {
       fechaCorte: nuevoFestivo.fechaInicio,
       fechaFin: cursoFechaFin,
-      festivos: festivosRangos
+      festivos: festivosRangos,
+      conservanNota
     })
   }
 
@@ -115,7 +120,7 @@ export function useRedistribucion() {
 
     const { data: sesiones } = await supabase
       .from('sesiones')
-      .select('id, fecha, estado, franja_horaria_id')
+      .select('id, fecha, estado, notas, franja_horaria_id')
       .in('franja_horaria_id', franjas.map(f => f.id))
     if (!sesiones?.length) return null
 
@@ -131,7 +136,7 @@ export function useRedistribucion() {
     // las de un horario aún sin guardar); las sesiones, las que hay ahora.
     datos: {
       franjas: { id: string, dia_semana: DiaSemana, periodo_id: string }[]
-      sesiones: { id: string, fecha: string, estado: string, franja_horaria_id: string }[]
+      sesiones: { id: string, fecha: string, estado: string, notas: string | null, franja_horaria_id: string }[]
     },
     opciones: {
       fechaCorte: string
@@ -141,6 +146,9 @@ export function useRedistribucion() {
       // Tramos de vigencia de cada horario tipo aún sin guardar; si no se
       // pasan, se usan los de la base de datos.
       vigencias?: Map<string, RangoFecha[]>
+      // Sesiones que se quitan del reparto pero no se borran (una clase
+      // saltada se cancela): su nota se queda en ella, no viaja.
+      conservanNota?: string[]
     }
   ): Promise<PreviewGrupoAsignatura> {
     const { franjas, sesiones } = datos
@@ -190,7 +198,7 @@ export function useRedistribucion() {
       })
       .filter((f): f is NonNullable<typeof f> => f !== null)
 
-    const sesionesExistentes = sesiones.map(s => ({ id: s.id, franjaId: s.franja_horaria_id, fecha: s.fecha, estado: s.estado }))
+    const sesionesExistentes = sesiones.map(s => ({ id: s.id, franjaId: s.franja_horaria_id, fecha: s.fecha, estado: s.estado, notas: s.notas }))
     const enlaces = (sesionSubtemas ?? []).map(ss => ({ sesionId: ss.sesion_id, subtemaId: ss.subtema_id }))
     const resultado = recolocarDesde({
       subtemasOrdenados: subtemas,
@@ -203,15 +211,20 @@ export function useRedistribucion() {
     })
 
     const nombrePorId = new Map(subtemas.map(s => [s.id, s.nombre]))
+    const conNotas = trasladarNotas(resultado, sesionesExistentes, enlaces, {
+      conservanNota: opciones.conservanNota,
+      horaPorFranja: new Map(franjasParaSlots.map(f => [f.franjaId, f.horaInicio]))
+    })
 
     return {
       grupoAsignaturaId: ga.id,
       grupoNombre: '',
       asignaturaNombre: '',
       sesionesAEliminarIds: resultado.sesionesAEliminarIds,
-      sesionesNuevas: resultado.sesionesNuevas,
+      sesionesNuevas: conNotas.sesionesNuevas,
       sesionesACancelarIds: [],
       subtemasNoAsignados: resultado.subtemasNoAsignadosIds.map(id => nombrePorId.get(id) ?? id),
+      notasPerdidas: conNotas.notasPerdidas,
       sinCambios: recolocacionSinCambios(resultado, sesionesExistentes, enlaces)
     }
   }
@@ -464,7 +477,7 @@ export function useRedistribucion() {
     )
     if (motivo) throw new Error(motivo)
 
-    const preview = await previsualizarGrupoAsignatura(ga, curso.fecha_fin, { fechaInicio: fecha, fechaFin: fecha }, festivosRangos)
+    const preview = await previsualizarGrupoAsignatura(ga, curso.fecha_fin, { fechaInicio: fecha, fechaFin: fecha }, festivosRangos, aCancelar)
     if (!preview) return null
     preview.sesionesACancelarIds = aCancelar
     preview.sesionesAEliminarIds = preview.sesionesAEliminarIds.filter(id => !aCancelar.includes(id))

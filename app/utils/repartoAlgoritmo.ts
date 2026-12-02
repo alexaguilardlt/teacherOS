@@ -148,6 +148,7 @@ export interface SesionExistente {
   franjaId: string
   fecha: string
   estado: string
+  notas?: string | null
 }
 
 export interface EnlaceSesionSubtema {
@@ -159,6 +160,13 @@ export interface SesionRecolocada {
   franjaId: string
   fecha: string
   subtemas: { subtemaId: string, fraccion: number }[]
+  notas?: string
+}
+
+export interface NotaPerdida {
+  sesionId: string
+  fecha: string
+  notas: string
 }
 
 export interface ResultadoRecolocacion {
@@ -302,6 +310,71 @@ export function recolocacionSinCambios(
     .map(s => clave(s.franjaId, s.fecha, s.subtemas.map(x => x.subtemaId)))
     .sort()
   return antes.length === despues.length && antes.every((c, i) => c === despues[i])
+}
+
+// Al recolocar, las sesiones que se quitan se crean de nuevo en otra fecha:
+// sus notas tienen que ir con ellas. Cada nota viaja con su contenido: a la
+// sesión nueva que imparte el mismo subtema (si el subtema ocupa varias
+// sesiones, la parte que le corresponde: la primera con la primera, la
+// segunda con la segunda...). Una sesión sin contenido (una clase saltada
+// que se recupera) pasa su nota a la sesión nueva del mismo día y franja.
+// Si su contenido ya no tiene clase, la nota se pierde y se devuelve para
+// avisar antes de guardar.
+//
+// `conservanNota`: sesiones que no se borran aunque estén entre las que se
+// quitan (al saltar una clase, la cancelada se queda con su nota).
+// `horaPorFranja`: para ordenar dos clases del mismo día.
+export function trasladarNotas(
+  resultado: ResultadoRecolocacion,
+  sesiones: SesionExistente[],
+  enlaces: EnlaceSesionSubtema[],
+  opciones: { conservanNota?: string[], horaPorFranja?: Map<string, string> } = {}
+): { sesionesNuevas: SesionRecolocada[], notasPerdidas: NotaPerdida[] } {
+  const hora = (franjaId: string) => opciones.horaPorFranja?.get(franjaId) ?? franjaId
+  const conservan = new Set(opciones.conservanNota ?? [])
+  const quitadas = new Set(resultado.sesionesAEliminarIds)
+  const viejas = sesiones
+    .filter(s => quitadas.has(s.id))
+    .sort((a, b) => a.fecha === b.fecha ? hora(a.franjaId).localeCompare(hora(b.franjaId)) : a.fecha.localeCompare(b.fecha))
+  // Las nuevas ya vienen en orden cronológico (salen de los huecos del
+  // horario, ordenados por fecha y hora).
+  const nuevas = resultado.sesionesNuevas.map(s => ({ ...s }))
+
+  const subtemasDe = new Map<string, string[]>()
+  for (const e of enlaces) subtemasDe.set(e.sesionId, [...(subtemasDe.get(e.sesionId) ?? []), e.subtemaId])
+
+  const notasPorDestino = new Map<SesionRecolocada, string[]>()
+  const notasPerdidas: NotaPerdida[] = []
+  for (const vieja of viejas) {
+    if (conservan.has(vieja.id) || !vieja.notas?.trim()) continue
+    const subtemas = subtemasDe.get(vieja.id) ?? []
+
+    let destino: SesionRecolocada | undefined
+    for (const subtemaId of subtemas) {
+      const viejasConSubtema = viejas.filter(s => subtemasDe.get(s.id)?.includes(subtemaId))
+      const nuevasConSubtema = nuevas.filter(s => s.subtemas.some(x => x.subtemaId === subtemaId))
+      if (!nuevasConSubtema.length) continue
+      const parte = viejasConSubtema.indexOf(vieja)
+      destino = nuevasConSubtema[Math.min(parte, nuevasConSubtema.length - 1)]
+      break
+    }
+    // Solo una sesión sin contenido se queda con el día: si tenía contenido
+    // y este ya no tiene clase, la nota no se pega a otro contenido.
+    if (!destino && !subtemas.length) {
+      destino = nuevas.find(s => s.franjaId === vieja.franjaId && s.fecha === vieja.fecha)
+    }
+
+    if (!destino) {
+      notasPerdidas.push({ sesionId: vieja.id, fecha: vieja.fecha, notas: vieja.notas })
+      continue
+    }
+    const notas = notasPorDestino.get(destino) ?? []
+    if (!notas.includes(vieja.notas)) notas.push(vieja.notas)
+    notasPorDestino.set(destino, notas)
+  }
+  for (const [destino, notas] of notasPorDestino) destino.notas = notas.join('\n\n')
+
+  return { sesionesNuevas: nuevas, notasPerdidas }
 }
 
 // Qué sesiones cancelar al saltar la clase de un día para una

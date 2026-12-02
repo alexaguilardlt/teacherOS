@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agruparEnBloques, construirSlots, estaEnFestivo, motivoNoSeRecupera, prepararRecuperarClase, recolocacionSinCambios, recolocarDesde, repartirBloques, sesionesAlSaltarUnDia, subtemasYaDados, temarioAfectaAlReparto } from './repartoAlgoritmo'
+import { agruparEnBloques, construirSlots, estaEnFestivo, motivoNoSeRecupera, prepararRecuperarClase, recolocacionSinCambios, recolocarDesde, trasladarNotas, repartirBloques, sesionesAlSaltarUnDia, subtemasYaDados, temarioAfectaAlReparto } from './repartoAlgoritmo'
 
 describe('estaEnFestivo', () => {
   it('detecta una fecha dentro del rango, incluyendo los extremos', () => {
@@ -548,5 +548,152 @@ describe('prepararRecuperarClase', () => {
   it('no recupera una clase que no está cancelada ni una de un día pasado', () => {
     expect(prepararRecuperarClase(sesiones, 'c', '2026-10-10')).toEqual({ motivo: 'Esa clase no está cancelada.' })
     expect(prepararRecuperarClase(sesiones, 'b', '2026-10-13')).toMatchObject({ motivo: expect.stringMatching(/ya ha pasado/) })
+  })
+})
+
+describe('trasladarNotas', () => {
+  const nueva = (fecha: string, subtemaIds: string[], franjaId = 'f1') =>
+    ({ franjaId, fecha, subtemas: subtemaIds.map(subtemaId => ({ subtemaId, fraccion: 1 })) })
+
+  it('la nota viaja con su subtema a la fecha nueva', () => {
+    const sesiones = [
+      { id: 'a', franjaId: 'f1', fecha: '2026-10-05', estado: 'confirmada', notas: 'Llevar las láminas de hongos' },
+      { id: 'b', franjaId: 'f1', fecha: '2026-10-12', estado: 'confirmada', notas: null }
+    ]
+    const enlaces = [{ sesionId: 'a', subtemaId: 'hongos' }, { sesionId: 'b', subtemaId: 'algas' }]
+    const resultado = {
+      sesionesAEliminarIds: ['a', 'b'],
+      sesionesNuevas: [nueva('2026-10-12', ['hongos']), nueva('2026-10-19', ['algas'])],
+      subtemasNoAsignadosIds: []
+    }
+
+    const { sesionesNuevas, notasPerdidas } = trasladarNotas(resultado, sesiones, enlaces)
+
+    expect(sesionesNuevas.find(s => s.fecha === '2026-10-12')!.notas).toBe('Llevar las láminas de hongos')
+    expect(sesionesNuevas.find(s => s.fecha === '2026-10-19')!.notas).toBeUndefined()
+    expect(notasPerdidas).toEqual([])
+  })
+
+  it('en un subtema de varias sesiones, cada nota va a su parte', () => {
+    const sesiones = [
+      { id: 'a', franjaId: 'f1', fecha: '2026-10-05', estado: 'confirmada', notas: 'Primera parte' },
+      { id: 'b', franjaId: 'f1', fecha: '2026-10-07', estado: 'confirmada', notas: 'Segunda parte' }
+    ]
+    const enlaces = [{ sesionId: 'a', subtemaId: 'ecuaciones' }, { sesionId: 'b', subtemaId: 'ecuaciones' }]
+    const resultado = {
+      sesionesAEliminarIds: ['a', 'b'],
+      sesionesNuevas: [nueva('2026-10-12', ['ecuaciones']), nueva('2026-10-14', ['ecuaciones'])],
+      subtemasNoAsignadosIds: []
+    }
+
+    const { sesionesNuevas } = trasladarNotas(resultado, sesiones, enlaces)
+
+    expect(sesionesNuevas.find(s => s.fecha === '2026-10-12')!.notas).toBe('Primera parte')
+    expect(sesionesNuevas.find(s => s.fecha === '2026-10-14')!.notas).toBe('Segunda parte')
+  })
+
+  it('si dos notas acaban en la misma sesión, se juntan', () => {
+    const sesiones = [
+      { id: 'a', franjaId: 'f1', fecha: '2026-10-05', estado: 'confirmada', notas: 'Nota A' },
+      { id: 'b', franjaId: 'f1', fecha: '2026-10-07', estado: 'confirmada', notas: 'Nota B' }
+    ]
+    const enlaces = [{ sesionId: 'a', subtemaId: 's1' }, { sesionId: 'b', subtemaId: 's2' }]
+    const resultado = {
+      sesionesAEliminarIds: ['a', 'b'],
+      sesionesNuevas: [nueva('2026-10-12', ['s1', 's2'])],
+      subtemasNoAsignadosIds: []
+    }
+
+    const { sesionesNuevas } = trasladarNotas(resultado, sesiones, enlaces)
+
+    expect(sesionesNuevas[0]!.notas).toBe('Nota A\n\nNota B')
+  })
+
+  it('una sesión sin contenido pasa su nota a la sesión nueva del mismo día y franja', () => {
+    const sesiones = [{ id: 'a', franjaId: 'f1', fecha: '2026-10-05', estado: 'confirmada', notas: 'Excursión' }]
+    const resultado = {
+      sesionesAEliminarIds: ['a'],
+      sesionesNuevas: [nueva('2026-10-05', ['s1'])],
+      subtemasNoAsignadosIds: []
+    }
+
+    expect(trasladarNotas(resultado, sesiones, []).sesionesNuevas[0]!.notas).toBe('Excursión')
+  })
+
+  it('si el subtema ya no cabe en el curso, la nota se devuelve como perdida', () => {
+    const sesiones = [
+      { id: 'a', franjaId: 'f1', fecha: '2026-06-15', estado: 'confirmada', notas: 'Repasar antes del examen' },
+      { id: 'b', franjaId: 'f1', fecha: '2026-06-10', estado: 'confirmada', notas: '   ' }
+    ]
+    const enlaces = [{ sesionId: 'a', subtemaId: 'repaso' }, { sesionId: 'b', subtemaId: 'otro' }]
+    const resultado = { sesionesAEliminarIds: ['a', 'b'], sesionesNuevas: [], subtemasNoAsignadosIds: ['repaso', 'otro'] }
+
+    const { notasPerdidas } = trasladarNotas(resultado, sesiones, enlaces)
+
+    expect(notasPerdidas).toEqual([{ sesionId: 'a', fecha: '2026-06-15', notas: 'Repasar antes del examen' }])
+  })
+
+  it('una sesión con contenido no deja su nota a otro contenido que ocupe su hueco', () => {
+    const sesiones = [{ id: 'a', franjaId: 'f1', fecha: '2026-10-12', estado: 'confirmada', notas: 'Llevar láminas de hongos' }]
+    const enlaces = [{ sesionId: 'a', subtemaId: 'hongos' }]
+    const resultado = { sesionesAEliminarIds: ['a'], sesionesNuevas: [nueva('2026-10-12', ['algas'])], subtemasNoAsignadosIds: [] }
+
+    const { sesionesNuevas, notasPerdidas } = trasladarNotas(resultado, sesiones, enlaces)
+
+    expect(sesionesNuevas[0]!.notas).toBeUndefined()
+    expect(notasPerdidas).toEqual([{ sesionId: 'a', fecha: '2026-10-12', notas: 'Llevar láminas de hongos' }])
+  })
+
+  it('la clase saltada conserva su nota y no la copia a otra sesión', () => {
+    const sesiones = [{ id: 'a', franjaId: 'f1', fecha: '2026-10-12', estado: 'confirmada', notas: 'Excursión al museo' }]
+    const enlaces = [{ sesionId: 'a', subtemaId: 'hongos' }]
+    const resultado = { sesionesAEliminarIds: ['a'], sesionesNuevas: [nueva('2026-10-19', ['hongos'])], subtemasNoAsignadosIds: [] }
+
+    const { sesionesNuevas, notasPerdidas } = trasladarNotas(resultado, sesiones, enlaces, { conservanNota: ['a'] })
+
+    expect(sesionesNuevas[0]!.notas).toBeUndefined()
+    expect(notasPerdidas).toEqual([])
+  })
+
+  it('con dos clases el mismo día, las partes se ordenan por hora', () => {
+    const sesiones = [
+      { id: 'tarde', franjaId: 'f-a', fecha: '2026-10-05', estado: 'confirmada', notas: 'Segunda parte' },
+      { id: 'manana', franjaId: 'f-z', fecha: '2026-10-05', estado: 'confirmada', notas: 'Primera parte' }
+    ]
+    const enlaces = [{ sesionId: 'tarde', subtemaId: 'ecuaciones' }, { sesionId: 'manana', subtemaId: 'ecuaciones' }]
+    const resultado = {
+      sesionesAEliminarIds: ['tarde', 'manana'],
+      sesionesNuevas: [nueva('2026-10-12', ['ecuaciones'], 'f-z'), nueva('2026-10-12', ['ecuaciones'], 'f-a')],
+      subtemasNoAsignadosIds: []
+    }
+    const horaPorFranja = new Map([['f-z', '09:00'], ['f-a', '11:00']])
+
+    const { sesionesNuevas } = trasladarNotas(resultado, sesiones, enlaces, { horaPorFranja })
+
+    expect(sesionesNuevas[0]!.notas).toBe('Primera parte')
+    expect(sesionesNuevas[1]!.notas).toBe('Segunda parte')
+  })
+
+  it('una misma nota de varios párrafos no se repite al juntarse', () => {
+    const nota = 'Primer párrafo\n\nSegundo párrafo'
+    const sesiones = [
+      { id: 'a', franjaId: 'f1', fecha: '2026-10-05', estado: 'confirmada', notas: nota },
+      { id: 'b', franjaId: 'f1', fecha: '2026-10-07', estado: 'confirmada', notas: nota }
+    ]
+    const enlaces = [{ sesionId: 'a', subtemaId: 's1' }, { sesionId: 'b', subtemaId: 's2' }]
+    const resultado = { sesionesAEliminarIds: ['a', 'b'], sesionesNuevas: [nueva('2026-10-12', ['s1', 's2'])], subtemasNoAsignadosIds: [] }
+
+    expect(trasladarNotas(resultado, sesiones, enlaces).sesionesNuevas[0]!.notas).toBe(nota)
+  })
+
+  it('no toca las notas de las sesiones que no se quitan', () => {
+    const sesiones = [{ id: 'a', franjaId: 'f1', fecha: '2026-09-01', estado: 'impartida', notas: 'Ya dada' }]
+    const enlaces = [{ sesionId: 'a', subtemaId: 's1' }]
+    const resultado = { sesionesAEliminarIds: [], sesionesNuevas: [nueva('2026-10-12', ['s1'])], subtemasNoAsignadosIds: [] }
+
+    const { sesionesNuevas, notasPerdidas } = trasladarNotas(resultado, sesiones, enlaces)
+
+    expect(sesionesNuevas[0]!.notas).toBeUndefined()
+    expect(notasPerdidas).toEqual([])
   })
 })
