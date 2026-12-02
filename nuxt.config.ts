@@ -29,6 +29,14 @@ export default defineNuxtConfig({
       }
     }
   },
+
+  // Tipografías del diseño (diseno/README.md): Inter para la interfaz, Fraunces para titulares.
+  fonts: {
+    families: [
+      { name: 'Inter', weights: [400, 500, 600, 700] },
+      { name: 'Fraunces', weights: [600, 700] }
+    ]
+  },
   supabase: {
     redirect: true,
     redirectOptions: {
