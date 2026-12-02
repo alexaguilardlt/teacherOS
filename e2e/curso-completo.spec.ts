@@ -239,6 +239,22 @@ test('crear un curso con horario reducido+normal, generar reparto y verlo en el 
   expect(conNota).toHaveLength(1)
   expect(conNota[0]!.fecha > enDias(60)).toBe(true)
 
+  // Vista "Hoy", arriba del dashboard. Las clases de este curso de prueba
+  // son en fin de semana: entre semana enseña la próxima, que es la que ha
+  // recibido la nota (la primera después del festivo); en fin de semana,
+  // la de hoy, con su botón de marcar impartida.
+  await gotoReady(page, '/dashboard')
+  const tarjetaHoy = page.getByTestId('tarjeta-hoy')
+  await expect(tarjetaHoy).toContainText(nombreGrupo)
+  const diaSemana = new Date().getDay()
+  if (diaSemana === 0 || diaSemana === 6) {
+    await expect(tarjetaHoy.getByRole('button', { name: new RegExp(`^Marcar impartida: ${nombreGrupo}`) }).first()).toBeVisible()
+  } else {
+    await expect(tarjetaHoy.getByRole('heading', { name: /^Hoy no tienes clase · Próxima: / })).toBeVisible()
+    await expect(tarjetaHoy.getByText(nota)).toBeVisible()
+  }
+  await gotoReady(page, urlReparto)
+
   // Saltar una clase la deja cancelada (no la borra), y sigue cancelada
   // aunque después se recoloque el reparto por otro motivo.
   const fechas = await page.locator('tbody tr td:first-child').allTextContents()
