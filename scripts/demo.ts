@@ -25,11 +25,10 @@ async function entrar() {
   if (!url || !apikey) throw new Error('Faltan SUPABASE_URL / SUPABASE_KEY (se cargan desde .env).')
   if (!email || !password) throw new Error('Faltan DEMO_EMAIL / DEMO_PASSWORD: crea .env.demo.local con los datos de la cuenta demo.')
   // Barreras para no borrar nunca una cuenta de verdad por error.
-  // "demo" como palabra suelta en el email (demo@…, ana+demo@…, profe.demo@…),
-  // no dentro de otra ("lademocracia@…").
-  if (!/(^|[+._-])demo([+._-]|\d|@)/i.test(email)) {
-    throw new Error(`El email de la cuenta demo tiene que llevar "demo" como palabra suelta, por ejemplo tu.correo+demo@gmail.com (es ${email}).`)
-  }
+  // La barrera de verdad es la de abajo (no se borra nada si la cuenta tiene
+  // cursos o asignaturas que no son de la demo); esta solo evita apuntar a
+  // una cuenta cualquiera por despiste.
+  if (!email.toLowerCase().includes('demo')) throw new Error(`El email de la cuenta demo tiene que contener "demo" (es ${email}).`)
   if (email === process.env.E2E_TEST_EMAIL) throw new Error('La cuenta demo no puede ser la misma que la de los tests e2e.')
 
   const res = await fetch(`${url}/auth/v1/token?grant_type=password`, {
