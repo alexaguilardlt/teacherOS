@@ -4,7 +4,7 @@ const grupoAsignaturaId = route.params.grupoAsignaturaId as string
 
 const supabase = useSupabaseClient()
 const { generar, eliminarTodas } = useReparto()
-const { previsualizarUnaAsignatura, previsualizarRecuperarClase, confirmarUnaAsignatura } = useRedistribucion()
+const { previsualizarUnaAsignatura, previsualizarRecuperarClase, previsualizarReorganizar, confirmarUnaAsignatura } = useRedistribucion()
 
 const { data: ga } = await useAsyncData(`reparto-ga-${grupoAsignaturaId}`, async () => {
   const { data } = await supabase
@@ -38,7 +38,7 @@ const { data: sesiones, refresh: refreshSesiones } = await useAsyncData(`reparto
   if (!franjaIds.value?.length) return []
   const { data } = await supabase
     .from('sesiones')
-    .select('id, fecha, estado')
+    .select('id, fecha, estado, notas')
     .in('franja_horaria_id', franjaIds.value)
     .order('fecha', { ascending: true })
   return data ?? []
@@ -130,12 +130,58 @@ const confirmando = ref(false)
 const mensaje = ref('')
 const errorMessage = ref('')
 
+// Con reparto ya hecho, "Regenerar" no lo sustituye desde cero: lo
+// reorganiza desde hoy (lo pasado, lo impartido y las notas se conservan)
+// y enseña antes cómo quedará.
+const tieneReparto = computed(() => (sesiones.value ?? []).some(s => s.estado !== 'cancelada'))
+const modalReorganizarAbierto = ref(false)
+const previewReorganizar = ref<PreviewGrupoAsignatura | null>(null)
+const confirmandoReorganizar = ref(false)
+const errorReorganizar = ref('')
+
+async function onReorganizar() {
+  try {
+    const preview = await previsualizarReorganizar(grupoAsignaturaId)
+    if (preview.sinCambios) {
+      mensaje.value = 'El reparto ya está al día: no hay nada que reorganizar.'
+      return
+    }
+    previewReorganizar.value = preview
+    errorReorganizar.value = ''
+    modalReorganizarAbierto.value = true
+  } catch (e) {
+    errorMessage.value = (e as { message?: string })?.message || 'No se ha podido calcular cómo quedaría el reparto.'
+  }
+}
+
+async function onConfirmarReorganizar() {
+  if (!previewReorganizar.value) return
+  confirmandoReorganizar.value = true
+  errorReorganizar.value = ''
+  try {
+    await confirmarUnaAsignatura(previewReorganizar.value)
+    modalReorganizarAbierto.value = false
+    await recargarSesiones()
+    mensaje.value = 'Reparto reorganizado.'
+  } catch (e) {
+    errorReorganizar.value = (e as { message?: string })?.message || 'No se ha podido reorganizar el reparto.'
+  } finally {
+    confirmandoReorganizar.value = false
+  }
+}
+
+const motivoNoEliminar = computed(() => motivoNoSeEliminaReparto(sesiones.value ?? [], fechaLocalISO()))
+
 async function onGenerar() {
   generando.value = true
   errorMessage.value = ''
   mensaje.value = ''
+  if (tieneReparto.value) {
+    await onReorganizar()
+    generando.value = false
+    return
+  }
   try {
-    // Si ya había reparto, generar lo sustituye en la misma transacción.
     const resultado = await generar(grupoAsignaturaId)
     await recargarSesiones()
     mensaje.value = `Se han creado ${resultado.sesionesCreadas} sesiones.`
@@ -144,12 +190,16 @@ async function onGenerar() {
         : '')
   } catch (e) {
     errorMessage.value = (e as { message?: string })?.message || 'No se ha podido generar el reparto.'
+    // Por si se llegó a guardar y falló solo la respuesta: que la página
+    // enseñe lo que hay de verdad.
+    await recargarSesiones()
   } finally {
     generando.value = false
   }
 }
 
 async function onEliminar() {
+  if (motivoNoEliminar.value) return
   if (!confirm('¿Eliminar todas las sesiones generadas para esta asignatura y grupo?')) return
 
   eliminando.value = true
@@ -263,7 +313,7 @@ async function onConfirmarSalto() {
         :loading="generando"
         @click="onGenerar"
       >
-        {{ sesiones?.length ? 'Regenerar reparto' : 'Generar reparto' }}
+        {{ tieneReparto ? 'Regenerar reparto' : 'Generar reparto' }}
       </UButton>
 
       <UButton
@@ -276,15 +326,23 @@ async function onConfirmarSalto() {
         Confirmar todas las propuestas
       </UButton>
 
-      <UButton
+      <UTooltip
         v-if="sesiones?.length"
-        color="error"
-        variant="subtle"
-        :loading="eliminando"
-        @click="onEliminar"
+        :text="motivoNoEliminar"
+        :disabled="!motivoNoEliminar"
       >
-        Eliminar reparto
-      </UButton>
+        <UButton
+          :icon="motivoNoEliminar ? 'i-lucide-lock' : undefined"
+          color="error"
+          variant="subtle"
+          :loading="eliminando"
+          :disabled="Boolean(motivoNoEliminar)"
+          :aria-label="motivoNoEliminar ?? 'Eliminar reparto'"
+          @click="onEliminar"
+        >
+          Eliminar reparto
+        </UButton>
+      </UTooltip>
 
       <UButton
         v-if="sesiones?.length"
@@ -454,6 +512,49 @@ async function onConfirmarSalto() {
             Confirmar
           </UButton>
         </div>
+      </template>
+    </UModal>
+
+    <UModal
+      v-model:open="modalReorganizarAbierto"
+      title="Regenerar el reparto"
+      :dismissible="!confirmandoReorganizar"
+    >
+      <template #body>
+        <div class="flex flex-col gap-4">
+          <p class="text-sm text-muted">
+            Lo que falta por dar se vuelve a repartir desde hoy (o desde el inicio, si el curso no ha empezado)
+            y queda confirmado. Las sesiones anteriores, las ya impartidas, las clases saltadas y las notas se
+            conservan.
+          </p>
+          <ResumenRedistribucion
+            v-if="previewReorganizar"
+            :previews="[previewReorganizar]"
+          />
+          <UAlert
+            v-if="errorReorganizar"
+            color="error"
+            variant="subtle"
+            :title="errorReorganizar"
+          />
+        </div>
+      </template>
+
+      <template #footer>
+        <UButton
+          color="neutral"
+          variant="ghost"
+          :disabled="confirmandoReorganizar"
+          @click="modalReorganizarAbierto = false"
+        >
+          Cancelar
+        </UButton>
+        <UButton
+          :loading="confirmandoReorganizar"
+          @click="onConfirmarReorganizar"
+        >
+          Reorganizar
+        </UButton>
       </template>
     </UModal>
 

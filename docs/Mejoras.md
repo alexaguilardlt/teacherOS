@@ -8,9 +8,6 @@
 - Saltar una clase con la vista previa abierta mientras en otra pestaña se
   marca como impartida: no se cancela pero su contenido se reparte otra vez
   (queda duplicado). Muy improbable.
-- **Las notas de sesiones futuras se pierden al recolocar.** La recolocación
-  borra las sesiones futuras y crea otras: una nota escrita con antelación se
-  pierde. Habría que trasladarla con su subtema. (Sin comprobar todavía.)
 - **"No me ha dado tiempo"**: pedir una sesión más para un subtema desde el
   dashboard y empujar el resto (con la vista previa de siempre).
 - **Ayudar a encajar lo que no cabe** antes del fin de curso: proponer recortar
@@ -25,6 +22,15 @@
 
 ## Hechas
 
+- Regenerar un reparto ya hecho no borra lo dado: reorganiza desde hoy lo
+  pendiente, con vista previa, conservando lo pasado, lo impartido, las clases
+  saltadas y las notas. Con clases dadas o notas, el reparto no se puede
+  eliminar (candado); uno recién generado, sí.
+- Las notas de las sesiones viajan con su contenido al recolocar; si el
+  contenido ya no tiene clase, la vista previa avisa de las notas que se
+  perderían.
+- El dashboard carga solo las sesiones del curso elegido, por páginas (Supabase
+  corta en 1000 filas sin avisar).
 - Recuperar una clase saltada (de hoy en adelante): ese día vuelve a tener
   clase y el reparto se recoloca desde su fecha, con vista previa.
 - Saltar una clase queda guardado: la sesión pasa a `cancelada` y ninguna

@@ -427,3 +427,26 @@ export function motivoNoSeRecupera(resultado: ResultadoRecolocacion, fecha: stri
   if (resultado.sesionesNuevas.some(s => s.fecha === fecha)) return undefined
   return 'Ese día no recibiría clase: es festivo, queda fuera del horario de la asignatura o ya no queda temario por dar.'
 }
+
+// El reparto entero no se puede eliminar si tiene algo que la profesora no
+// recuperaría: clases dadas (impartidas, o pasadas y confirmadas) o notas.
+// Las clases pasadas que siguen en "propuesta" y sin nota son solo el plan
+// que generó la app (ej. al empezar a usarla con el curso ya empezado): un
+// reparto recién generado se puede deshacer. Devuelve el texto del candado,
+// o undefined si se puede eliminar.
+export function motivoNoSeEliminaReparto(
+  sesiones: { fecha: string, estado: string, notas?: string | null }[],
+  hoy: string
+): string | undefined {
+  const dadas = sesiones
+    .filter(s => s.estado === 'impartida' || (s.fecha < hoy && s.estado === 'confirmada'))
+    .map(s => s.fecha)
+    .sort()
+  if (dadas.length) {
+    return `Ya hay clases dadas (desde el ${dadas[0]!.split('-').reverse().join('/')}): no se puede eliminar el reparto.`
+  }
+  if (sesiones.some(s => s.notas?.trim())) {
+    return 'Hay sesiones con notas: no se puede eliminar el reparto.'
+  }
+  return undefined
+}

@@ -276,7 +276,17 @@ test('crear un curso con horario reducido+normal, generar reparto y verlo en el 
   await page.getByRole('button', { name: 'Previsualizar' }).click()
   await page.getByRole('button', { name: 'Confirmar', exact: true }).click()
   await expect(page.locator('tbody tr', { hasText: fechaSaltada })).toContainText('Cancelada')
+
+  // Regenerar no borra lo ya dado: reorganiza desde hoy lo pendiente. Justo
+  // después de saltar la clase el reparto ya está al día, así que no hay
+  // nada que mover (la vista previa y la confirmación son las mismas que al
+  // saltar o recuperar una clase, ya cubiertas arriba).
   await page.getByRole('button', { name: 'Regenerar reparto' }).click()
-  await expect(page.getByText(/Se han creado \d+ sesiones\./)).toBeVisible()
+  await expect(page.getByText('El reparto ya está al día: no hay nada que reorganizar.')).toBeVisible()
   await expect(page.locator('tbody tr', { hasText: fechaSaltada })).toContainText('Cancelada')
+  await expect(page.locator('tbody tr', { hasText: '2026-09-12' }).first()).toBeVisible()
+  expect(await sesionesConNota(nota)).toHaveLength(1)
+
+  // Con una nota (o clases dadas), el reparto no se puede eliminar.
+  await expect(page.getByRole('button', { name: /no se puede eliminar el reparto/ })).toBeDisabled()
 })
