@@ -16,9 +16,19 @@ describe('aRecolocacionJson', () => {
         franja_horaria_id: 'f1',
         fecha: '2026-10-12',
         estado: 'confirmada',
+        notas: null,
         subtemas: [{ subtema_id: 's1', fraccion: 0.5 }, { subtema_id: 's2', fraccion: 0.5 }]
       }]
     })
+  })
+
+  it('envía la nota de cada sesión nueva', () => {
+    const json = aRecolocacionJson(
+      [],
+      [{ franjaId: 'f1', fecha: '2026-10-12', subtemas: [{ subtemaId: 's1', fraccion: 1 }], notas: 'Llevar las láminas' }],
+      'confirmada'
+    )
+    expect(json.sesiones_nuevas[0]!.notas).toBe('Llevar las láminas')
   })
 })
 

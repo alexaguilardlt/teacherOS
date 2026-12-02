@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { gotoReady, login } from './auth'
 import { fechaLocalISO } from '../app/utils/fechas'
 import { limpiarDatosDePrueba } from './cleanup'
+import { anotarSesion, primeraSesionDelGrupo, sesionesConNota } from './api'
 
 // Recorre el asistente completo con dos horarios tipo (uno con vigencia
 // reducida en septiembre, otro "normal" el resto del curso), una
@@ -211,6 +212,12 @@ test('crear un curso con horario reducido+normal, generar reparto y verlo en el 
     fecha.setDate(fecha.getDate() + dias)
     return fechaLocalISO(fecha)
   }
+  // Una nota escrita con antelación en una clase que el festivo va a mover.
+  const sesionAnotada = await primeraSesionDelGrupo(nombreGrupo, enDias(1), enDias(60))
+  expect(sesionAnotada, 'hace falta una clase del grupo en los próximos dos meses').toBeTruthy()
+  const nota = `Llevar las láminas ${sufijo}`
+  await anotarSesion(sesionAnotada!.id, nota)
+
   await gotoReady(page, '/dashboard')
   await page.getByRole('link', { name: nombreCurso, exact: true }).click()
   await page.waitForURL(/\/curso\//)
@@ -225,6 +232,12 @@ test('crear un curso con horario reducido+normal, generar reparto y verlo en el 
   await page.waitForURL('/dashboard')
   await gotoReady(page, urlReparto)
   await expect(page.getByText('Porcentajes').first()).toBeVisible()
+
+  // La nota no se pierde al recolocar: viaja con su contenido a una clase
+  // posterior al festivo.
+  const conNota = await sesionesConNota(nota)
+  expect(conNota).toHaveLength(1)
+  expect(conNota[0]!.fecha > enDias(60)).toBe(true)
 
   // Saltar una clase la deja cancelada (no la borra), y sigue cancelada
   // aunque después se recoloque el reparto por otro motivo.

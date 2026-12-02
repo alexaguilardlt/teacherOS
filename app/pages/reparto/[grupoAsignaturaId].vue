@@ -412,6 +412,20 @@ async function onConfirmarSalto() {
             >
               No caben en el curso: {{ previewSalto.subtemasNoAsignados.join(', ') }}.
             </p>
+            <div
+              v-if="previewSalto.notasPerdidas.length"
+              class="text-sm text-error"
+            >
+              <p>Se perderán estas notas, porque su contenido ya no tiene clase:</p>
+              <ul class="list-disc pl-5">
+                <li
+                  v-for="nota in previewSalto.notasPerdidas"
+                  :key="nota.sesionId"
+                >
+                  {{ nota.fecha.split('-').reverse().join('/') }}: «{{ nota.notas }}»
+                </li>
+              </ul>
+            </div>
           </div>
 
           <UAlert
